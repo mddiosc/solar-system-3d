@@ -185,6 +185,10 @@ const bodies = [SUN, ...PLANETS];
       scale.setAttribute('aria-pressed', String(active));
       solarSystem.setRealScale(active);
     });
+    // The scene can change scale on its own (restoring a shared link): keep the button in sync.
+    canvas.addEventListener('scalechange', ((event: CustomEvent<{ enabled: boolean }>) => {
+      scale?.setAttribute('aria-pressed', String(event.detail.enabled));
+    }) as EventListener);
 
     dateInput?.addEventListener('change', () => {
       if (dateInput.value) solarSystem.setDate(new Date(dateInput.value));

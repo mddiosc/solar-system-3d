@@ -59,6 +59,7 @@ type SolarSystemEventMap = {
   ready: CustomEvent;
   select: CustomEvent<PlanetDetail>;
   tourend: CustomEvent;
+  scalechange: CustomEvent<{ enabled: boolean }>;
   stats: CustomEvent<{ fps: number }>;
 };
 
@@ -234,6 +235,7 @@ export class SolarSystem {
     if (this.asteroidBelt) this.asteroidBelt.scale.setScalar(enabled ? 1.84 : 1);
     this.controls.maxDistance = enabled ? 620 : 120;
     this.controls.update();
+    this.canvas.dispatchEvent(new CustomEvent('scalechange', { detail: { enabled } }));
   }
 
   /**
@@ -294,21 +296,39 @@ export class SolarSystem {
     this.updateFocusMode();
   }
 
-  /** Build a shareable URL encoding the current camera framing and selection in the hash. */
+  /** Build a shareable URL encoding the camera framing, selection, orbital phases and scale in the hash. */
   getShareUrl(): string {
     const round = (value: number): number => Number(value.toFixed(2));
     const p = this.camera.position;
     const t = this.controls.target;
     const parts = [`view=${round(p.x)},${round(p.y)},${round(p.z)},${round(t.x)},${round(t.y)},${round(t.z)}`];
     if (this.selected) parts.push(`sel=${this.selected.options.name}`);
+
+    // Orbital phases are random at startup, so they must travel with the link or the
+    // receiver would see a different scene (and the camera would point at empty space).
+    const bodies = [...this.planets.filter((planet) => planet.orbitSpeed), ...(this.comet ? [this.comet] : [])];
+    parts.push(`ph=${bodies.map((body) => ((body.angle / (Math.PI * 2)) % 1).toFixed(3)).join(',')}`);
+    if (this.realScale) parts.push('scale=real');
+
     return `${window.location.origin}${window.location.pathname}#${parts.join('&')}`;
   }
 
-  /** Restore camera framing and selection from the URL hash (deferred from the constructor). */
+  /** Restore phases, scale, camera framing and selection from the URL hash (deferred from the constructor). */
   private applyStateFromHash(): void {
     const hash = window.location.hash.replace(/^#/, '');
     if (!hash) return;
     const params = new URLSearchParams(hash);
+
+    const phases = params.get('ph')?.split(',').map(Number);
+    const bodies = [...this.planets.filter((planet) => planet.orbitSpeed), ...(this.comet ? [this.comet] : [])];
+    if (phases?.length === bodies.length && phases.every((value) => Number.isFinite(value))) {
+      bodies.forEach((body, index) => {
+        body.angle = phases[index] * Math.PI * 2;
+      });
+    }
+
+    const realScale = params.get('scale') === 'real';
+    if (realScale !== this.realScale) this.setRealScale(realScale);
 
     const view = params.get('view');
     if (view) {
@@ -324,8 +344,9 @@ export class SolarSystem {
     if (sel) {
       const planet = this.planets.find((item) => item.options.name === sel);
       if (planet) {
-        this.selected = planet;
-        this.canvas.dispatchEvent(new CustomEvent<PlanetDetail>('select', { detail: this.getPlanetDetail(planet) }));
+        // Re-frame on the body: the shared framing was captured relative to a moving planet, so a
+        // fixed camera would watch it drift away. focusPlanet locks onto it (follows it) instead.
+        this.focusPlanet(planet);
       }
     }
   }
