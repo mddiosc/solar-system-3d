@@ -19,7 +19,10 @@ const bodies = [SUN, ...PLANETS];
   <canvas id="solar-system" aria-label="Interactive 3D solar system"></canvas>
   <div class="toolbar" aria-label="Solar system controls">
     <button data-pause aria-pressed="false" data-i18n="ui.pause">Pause</button>
-    <label><span data-i18n="ui.speed">Speed</span> <input data-speed type="range" min="0" max="2" value="1" step="0.1" /></label>
+    <label
+      ><span class="toolbar-label-text" data-i18n="ui.speed">Speed</span>
+      <input data-speed type="range" min="0" max="2" value="1" step="0.1" aria-label="Simulation speed"
+    /></label>
     <label
       ><span data-i18n="ui.goto">Go to</span>
       <select data-planet-select aria-label="Go to a body">
@@ -233,6 +236,17 @@ const bodies = [SUN, ...PLANETS];
       more?.setAttribute('aria-expanded', String(open));
       extra?.classList.toggle('is-open', open);
     };
+
+    // Publish the dock's real footprint (it wraps to 2 rows on narrow phones) so the info
+    // card can sit just above it via --dock-offset instead of a hard-coded bottom.
+    const publishDockOffset = () => {
+      const dock = document.querySelector<HTMLElement>('.toolbar');
+      if (!dock) return;
+      const gap = window.innerHeight - dock.getBoundingClientRect().top;
+      document.documentElement.style.setProperty('--dock-offset', `${Math.round(gap + 12)}px`);
+    };
+    window.addEventListener('resize', publishDockOffset);
+    publishDockOffset();
     more?.addEventListener('click', () => setMenuOpen(more.getAttribute('aria-expanded') !== 'true'));
     document.addEventListener('pointerdown', (event) => {
       if (!extra?.classList.contains('is-open')) return;
@@ -729,34 +743,61 @@ const bodies = [SUN, ...PLANETS];
 
   @media (max-width: 720px) {
     .intro {
-      top: 0.75rem;
+      top: calc(0.75rem + env(safe-area-inset-top));
       left: 0.75rem;
     }
 
     /* The dock (pause, speed, go to, tour, more, language) may wrap to two rows on
-       narrow phones; the popover above already scrolls and is capped to the viewport. */
+       narrow phones; the popover above already scrolls and is capped to the viewport.
+       Safe-area insets keep it clear of the home indicator on notched phones. */
     .toolbar {
-      left: 0.5rem;
-      right: 0.5rem;
+      left: calc(0.5rem + env(safe-area-inset-left));
+      right: calc(0.5rem + env(safe-area-inset-right));
+      bottom: calc(1rem + env(safe-area-inset-bottom));
       width: fit-content;
       gap: 0.35rem;
       padding: 0.45rem 0.5rem;
       border-radius: 1rem;
     }
 
+    /* Comfortable touch targets: at least 44x44 CSS px (WCAG 2.5.8 minimum is 24px,
+       Apple/Google guidelines are 44/48). Text buttons grow via min-height and padding;
+       the slider grows via its track height. */
     .toolbar button,
     .toolbar select,
     .toolbar input[type='date'] {
-      padding: 0.45rem 0.6rem;
-      font-size: 0.72rem;
+      min-height: 2.75rem;
+      padding: 0.6rem 0.8rem;
+      font-size: 0.8rem;
+    }
+
+    .toolbar-more,
+    .toolbar-lang {
+      width: 2.75rem;
+      height: 2.75rem;
+      min-width: 2.75rem;
     }
 
     .toolbar label {
-      font-size: 0.68rem;
+      min-height: 2.75rem;
+      font-size: 0.72rem;
     }
 
     .toolbar input[type='range'] {
       width: 4.5rem;
+      height: 2.75rem;
+      margin: 0;
+    }
+
+    /* On phones the word "Speed" is redundant next to a slider (it keeps its aria-label);
+       hiding it saves ~70px and keeps the dock on two rows in Spanish at 360px. */
+    .toolbar-label-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
 
     /* Centred inside the dock (never overflowing it): an overflowing absolutely-positioned
@@ -764,18 +805,26 @@ const bodies = [SUN, ...PLANETS];
     .toolbar-extra.is-open {
       left: 0;
       right: 0;
+      bottom: calc(100% + 0.5rem);
       width: fit-content;
       max-width: 100%;
+      max-height: calc(100dvh - 10rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
       margin: 0 auto;
     }
 
-    /* Full-width info card sitting just above the toolbar. */
+    /* Full-width info card sitting just above the dock. The dock can be one or two rows,
+       so its height is published as a custom property by the script instead of guessing. */
     .planet-card {
-      left: 0.75rem;
-      right: 0.75rem;
+      left: calc(0.75rem + env(safe-area-inset-left));
+      right: calc(0.75rem + env(safe-area-inset-right));
       width: auto;
-      bottom: 5.25rem;
-      max-height: 46vh;
+      bottom: calc(var(--dock-offset, 6rem) + env(safe-area-inset-bottom));
+      max-height: calc(100dvh - var(--dock-offset, 6rem) - 5rem);
+    }
+
+    .card-close {
+      width: 2.75rem;
+      height: 2.75rem;
     }
 
     .planet-card h2 {
@@ -783,8 +832,8 @@ const bodies = [SUN, ...PLANETS];
     }
 
     .perf-panel {
-      top: 0.75rem;
-      right: 0.75rem;
+      top: calc(0.75rem + env(safe-area-inset-top));
+      right: calc(0.75rem + env(safe-area-inset-right));
     }
 
     :global(.solar-label) {
