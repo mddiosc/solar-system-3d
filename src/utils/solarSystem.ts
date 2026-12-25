@@ -58,10 +58,13 @@ type Comet = {
 type SolarSystemEventMap = {
   ready: CustomEvent;
   select: CustomEvent<PlanetDetail>;
-  tourend: CustomEvent;
+  'tour-end': CustomEvent;
   scalechange: CustomEvent<{ enabled: boolean }>;
   stats: CustomEvent<{ fps: number }>;
 };
+
+/** Custom event name; hyphenated so it can never collide with the native DOM `tourend`. */
+export const TOUR_END_EVENT = 'tour-end';
 
 const BLOOM_LAYER = 1;
 
@@ -286,7 +289,7 @@ export class SolarSystem {
   stopTour(): void {
     if (!this.tour) return;
     this.tour = undefined;
-    this.canvas.dispatchEvent(new CustomEvent('tourend'));
+    this.canvas.dispatchEvent(new CustomEvent(TOUR_END_EVENT));
   }
 
   /** Focus a body by its stable key (BodyData.name). Used by the toolbar selector. */

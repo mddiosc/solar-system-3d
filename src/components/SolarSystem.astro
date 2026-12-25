@@ -63,7 +63,7 @@ const bodies = [SUN, ...PLANETS];
 </div>
 
 <script>
-  import { SolarSystem } from '../utils/solarSystem';
+  import { SolarSystem, TOUR_END_EVENT } from '../utils/solarSystem';
   import { t, getLang, setLang, type Lang } from '../data/i18n';
 
   const initSolarSystem = async () => {
@@ -133,7 +133,7 @@ const bodies = [SUN, ...PLANETS];
       if (active) solarSystem.startTour();
       else solarSystem.stopTour();
     });
-    canvas.addEventListener('tourend', () => setTourActive(false));
+    canvas.addEventListener(TOUR_END_EVENT, () => setTourActive(false));
     type PlanetFacts = {
       type: string;
       diameter: string;
