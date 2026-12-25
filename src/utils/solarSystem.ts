@@ -106,6 +106,8 @@ export class SolarSystem {
   private realScale = false;
   private comet?: Comet;
   private controlsChanged = false;
+  /** Set when bodies were repositioned outside the animation loop (scale change, date). */
+  private shadowDirty = true;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 1200);
@@ -117,8 +119,12 @@ export class SolarSystem {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.2;
     // Real shadows so moons can eclipse their planets and planets cast shadows.
+    // The scene is rendered twice per frame (bloom pass + final pass); with autoUpdate the
+    // Sun's point-light shadow cube map (6 faces) would be rebuilt in both. We flag it
+    // manually once per frame instead, right before the final pass.
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -235,6 +241,7 @@ export class SolarSystem {
     if (this.asteroidBelt) this.asteroidBelt.scale.setScalar(enabled ? 1.84 : 1);
     this.controls.maxDistance = enabled ? 620 : 120;
     this.controls.update();
+    this.shadowDirty = true;
     this.canvas.dispatchEvent(new CustomEvent('scalechange', { detail: { enabled } }));
   }
 
@@ -261,6 +268,7 @@ export class SolarSystem {
         Math.sin(planet.angle) * planet.semiMinor
       );
     }
+    this.shadowDirty = true;
   }
 
   resetCamera(): void {
@@ -1446,6 +1454,13 @@ export class SolarSystem {
     this.controls.update();
     // Manual orbit/zoom takes over: drop the follow so it does not fight the user.
     if (this.focus?.target && this.controlsChanged) this.focus = undefined;
+
+    // Shadows depend on body positions only (the Sun light is static), so the point-light cube
+    // map is rebuilt once per frame and only when the bodies actually moved. The flag must be
+    // set before the FIRST render of the frame: that pass consumes it, and the shadowed
+    // materials must never be drawn before the map exists.
+    this.renderer.shadowMap.needsUpdate = motion > 0 || this.shadowDirty;
+    this.shadowDirty = false;
 
     // Pass 1: render only the Sun's glow (everything else blacked out) into the bloom buffer.
     this.scene.traverse(this.darkenNonBloomed);
