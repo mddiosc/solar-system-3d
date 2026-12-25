@@ -111,6 +111,8 @@ export class SolarSystem {
   private controlsChanged = false;
   /** Set when bodies were repositioned outside the animation loop (scale change, date). */
   private shadowDirty = true;
+  /** Where the primary pointer went down, to tell a tap from an orbit drag. */
+  private pointerDown?: { x: number; y: number; id: number };
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 1200);
@@ -188,7 +190,9 @@ export class SolarSystem {
 
     this.resize();
     window.addEventListener('resize', this.resize);
-    this.canvas.addEventListener('pointerdown', this.selectFromPointer);
+    this.canvas.addEventListener('pointerdown', this.trackPointerDown);
+    this.canvas.addEventListener('pointerup', this.selectFromPointer);
+    this.canvas.addEventListener('pointercancel', this.cancelPointerSelection);
     this.renderer.setAnimationLoop(this.animate);
     this.canvas.dispatchEvent(new CustomEvent('ready'));
     queueMicrotask(() => this.applyStateFromHash());
@@ -364,7 +368,9 @@ export class SolarSystem {
 
   dispose(): void {
     window.removeEventListener('resize', this.resize);
-    this.canvas.removeEventListener('pointerdown', this.selectFromPointer);
+    this.canvas.removeEventListener('pointerdown', this.trackPointerDown);
+    this.canvas.removeEventListener('pointerup', this.selectFromPointer);
+    this.canvas.removeEventListener('pointercancel', this.cancelPointerSelection);
     this.renderer.setAnimationLoop(null);
     this.timer.dispose();
     this.controls.dispose();
@@ -1527,7 +1533,29 @@ export class SolarSystem {
     }
   }
 
+  private trackPointerDown = (event: PointerEvent): void => {
+    // Only an unmodified primary-pointer press can become a selection; a second finger
+    // (pinch) or a right/middle click cancels it.
+    if (!event.isPrimary || event.button !== 0) {
+      this.pointerDown = undefined;
+      return;
+    }
+    this.pointerDown = { x: event.clientX, y: event.clientY, id: event.pointerId };
+  };
+
+  private cancelPointerSelection = (): void => {
+    this.pointerDown = undefined;
+  };
+
   private selectFromPointer = (event: PointerEvent): void => {
+    const down = this.pointerDown;
+    this.pointerDown = undefined;
+    if (!down || down.id !== event.pointerId) return;
+
+    // A tap, not a drag: OrbitControls has already rotated the camera if the pointer moved.
+    const moved = Math.hypot(event.clientX - down.x, event.clientY - down.y);
+    if (moved > 6) return;
+
     const rect = this.canvas.getBoundingClientRect();
     this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
