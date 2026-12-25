@@ -27,19 +27,25 @@ const bodies = [SUN, ...PLANETS];
         {bodies.map((body) => <option value={body.name} data-i18n-option={`${body.name}.label`}>{body.label}</option>)}
       </select>
     </label>
+    <button data-tour aria-pressed="false" data-i18n="ui.tour">Tour</button>
     <div class="toolbar-extra" data-extra>
-      <label
-        ><span data-i18n="ui.date">Date</span>
-        <input data-date type="date" aria-label="Planet positions on a date" />
-      </label>
-      <button data-today data-i18n="ui.today">Today</button>
-      <button data-reset data-i18n="ui.reset">Reset</button>
-      <button data-tour aria-pressed="false" data-i18n="ui.tour">Tour</button>
-      <button data-labels aria-pressed="true" data-i18n="ui.labels">Labels</button>
-      <button data-orbits aria-pressed="true" data-i18n="ui.orbits">Orbits</button>
-      <button data-scale aria-pressed="false" data-i18n="ui.realScale">Real scale</button>
-      <button data-share data-i18n="ui.share">Share</button>
-      <button data-perf aria-pressed="false" data-i18n="ui.performance">Performance</button>
+      <div class="toolbar-group">
+        <label
+          ><span data-i18n="ui.date">Date</span>
+          <input data-date type="date" aria-label="Planet positions on a date" />
+        </label>
+        <button data-today data-i18n="ui.today">Today</button>
+        <button data-reset data-i18n="ui.reset">Reset</button>
+      </div>
+      <div class="toolbar-group">
+        <button data-labels aria-pressed="true" data-i18n="ui.labels">Labels</button>
+        <button data-orbits aria-pressed="true" data-i18n="ui.orbits">Orbits</button>
+        <button data-scale aria-pressed="false" data-i18n="ui.realScale">Real scale</button>
+      </div>
+      <div class="toolbar-group">
+        <button data-share data-i18n="ui.share">Share</button>
+        <button data-perf aria-pressed="false" data-i18n="ui.performance">Performance</button>
+      </div>
     </div>
     <button class="toolbar-more" data-more aria-expanded="false" aria-label="More controls">⋯</button>
     <button class="toolbar-lang" data-lang-toggle>EN</button>
@@ -235,7 +241,10 @@ const bodies = [SUN, ...PLANETS];
       setMenuOpen(false);
     });
     window.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape') setMenuOpen(false);
+      if (event.key !== 'Escape' || !extra?.classList.contains('is-open')) return;
+      setMenuOpen(false);
+      // Keyboard users dismissed the popover: put them back where they opened it.
+      if (extra.contains(document.activeElement)) more?.focus();
     });
 
     const updateAllTexts = () => {
@@ -290,7 +299,10 @@ const bodies = [SUN, ...PLANETS];
     width: 100vw;
     height: 100vh;
     height: 100dvh;
-    overflow: hidden;
+    /* `clip` instead of `hidden`: planet labels are translated off-screen every frame and
+       made the stage a scroll container (scrollWidth > viewport), so focusing any control
+       scrolled the whole UI sideways. `clip` never becomes a scroll container. */
+    overflow: clip;
     background:
       radial-gradient(circle at 70% 40%, rgba(255, 123, 53, 0.11), transparent 14rem),
       radial-gradient(circle at 50% 50%, rgba(255, 190, 92, 0.12), transparent 18rem),
@@ -410,10 +422,34 @@ const bodies = [SUN, ...PLANETS];
       system-ui,
       sans-serif;
     cursor: pointer;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      transform 140ms ease;
+  }
+
+  button:hover {
+    background: rgba(255, 196, 107, 0.26);
+    border-color: rgba(255, 196, 107, 0.45);
+  }
+
+  button:active {
+    transform: scale(0.97);
   }
 
   button[aria-pressed='true'] {
     background: rgba(255, 196, 107, 0.34);
+    border-color: rgba(255, 196, 107, 0.6);
+  }
+
+  /* Visible keyboard focus: a dark gap plus an amber ring that reads on both the space
+     background and the bright Sun. */
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    outline: 2px solid #ffc46b;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px rgba(4, 6, 13, 0.85);
   }
 
   .intro button {
@@ -421,17 +457,25 @@ const bodies = [SUN, ...PLANETS];
   }
 
   .toolbar {
-    left: 50%;
+    /* Centred with left/right + margin:auto instead of left:50% + translateX: with only
+       `left`, the shrink-to-fit width is measured from the 50% mark to the right edge, so
+       the bar wrapped to two rows whenever the content exceeded half the viewport. */
+    left: 1rem;
+    right: 1rem;
     bottom: 1rem;
     display: flex;
+    flex-wrap: wrap;
     gap: 0.45rem;
     align-items: center;
+    justify-content: center;
+    width: fit-content;
+    max-width: calc(100vw - 2rem);
+    margin: 0 auto;
     padding: 0.55rem;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 999px;
     background: rgba(3, 7, 20, 0.62);
     backdrop-filter: blur(16px);
-    transform: translateX(-50%);
   }
 
   .toolbar label {
@@ -476,6 +520,7 @@ const bodies = [SUN, ...PLANETS];
       700 0.75rem/1 ui-sans-serif,
       system-ui,
       sans-serif;
+    color-scheme: dark;
     cursor: pointer;
   }
 
@@ -483,20 +528,69 @@ const bodies = [SUN, ...PLANETS];
     color: #111;
   }
 
-  /* On desktop the secondary controls flow inline in the toolbar; the "more"
-     button only appears on small screens (see the mobile media query). */
-  .toolbar-extra {
-    display: contents;
-  }
-
+  /* The dock keeps only primary controls (pause, speed, go to, tour, more, language);
+     everything else lives in the "⋯" popover at every size. 13 inline controls were
+     1200–1300px wide and got clipped on tablets and laptops. */
   .toolbar-more {
-    display: none;
     width: 2.2rem;
     height: 2.2rem;
     padding: 0;
     place-items: center;
     font-size: 1.1rem;
     line-height: 1;
+  }
+
+  .toolbar-more[aria-expanded='true'] {
+    background: rgba(255, 196, 107, 0.34);
+    border-color: rgba(255, 196, 107, 0.6);
+  }
+
+  .toolbar-extra {
+    display: none;
+    /* As a flex item of the dock, keep it out of the dock's min-content width so opening
+       the popover can never change where the dock sits. */
+    min-width: 0;
+  }
+
+  .toolbar-extra.is-open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 0.5rem);
+    width: 17rem;
+    max-width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 7rem);
+    overflow-y: auto;
+    padding: 0.6rem;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 1rem;
+    background: rgba(3, 7, 20, 0.94);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.5);
+  }
+
+  /* Related controls are grouped; groups are separated by a hairline. */
+  .toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .toolbar-group + .toolbar-group {
+    padding-top: 0.5rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .toolbar-extra .toolbar-group label {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .toolbar-extra .toolbar-group input[type='date'] {
+    width: auto;
   }
 
   .toolbar-lang {
@@ -639,13 +733,12 @@ const bodies = [SUN, ...PLANETS];
       left: 0.75rem;
     }
 
-    /* Only the primary controls (pause, speed, "go to", more) stay in the bar;
-       the rest collapse into the "⋯" menu, so the row no longer swallows the
-       viewport on phones. */
+    /* The dock (pause, speed, go to, tour, more, language) may wrap to two rows on
+       narrow phones; the popover above already scrolls and is capped to the viewport. */
     .toolbar {
-      width: calc(100vw - 1rem);
-      flex-wrap: wrap;
-      justify-content: center;
+      left: 0.5rem;
+      right: 0.5rem;
+      width: fit-content;
       gap: 0.35rem;
       padding: 0.45rem 0.5rem;
       border-radius: 1rem;
@@ -666,42 +759,14 @@ const bodies = [SUN, ...PLANETS];
       width: 4.5rem;
     }
 
-    .toolbar-more {
-      display: grid;
-    }
-
-    /* Secondary controls become a popover stacked above the toolbar. */
-    .toolbar-extra {
-      display: none;
-    }
-
+    /* Centred inside the dock (never overflowing it): an overflowing absolutely-positioned
+       child widened the dock's containing block and margin:auto shifted the dock itself. */
     .toolbar-extra.is-open {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0.4rem;
-      position: absolute;
-      right: 0.4rem;
-      bottom: calc(100% + 0.5rem);
-      width: 12.5rem;
-      padding: 0.6rem;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      border-radius: 1rem;
-      background: rgba(3, 7, 20, 0.94);
-      backdrop-filter: blur(16px);
-      box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.5);
-    }
-
-    .toolbar-extra.is-open > * {
-      width: 100%;
-    }
-
-    .toolbar-extra.is-open label {
-      justify-content: space-between;
-    }
-
-    .toolbar-extra.is-open input[type='date'] {
-      width: auto;
+      left: 0;
+      right: 0;
+      width: fit-content;
+      max-width: 100%;
+      margin: 0 auto;
     }
 
     /* Full-width info card sitting just above the toolbar. */
