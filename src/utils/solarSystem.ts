@@ -79,7 +79,7 @@ export class SolarSystem {
   private readonly textureLoader = new THREE.TextureLoader();
   private readonly planets: Planet[] = [];
   private readonly labels: HTMLDivElement[] = [];
-  private readonly clock = new THREE.Clock();
+  private readonly timer = new THREE.Timer();
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
   private asteroidBelt?: THREE.InstancedMesh;
@@ -133,6 +133,9 @@ export class SolarSystem {
     this.controls.addEventListener('end', () => {
       this.controlsChanged = false;
     });
+
+    // Page Visibility API: drops the delta accumulated while the tab was hidden.
+    this.timer.connect(document);
 
     this.scene.background = new THREE.Color(0x01020a);
 
@@ -331,6 +334,7 @@ export class SolarSystem {
     window.removeEventListener('resize', this.resize);
     this.canvas.removeEventListener('pointerdown', this.selectFromPointer);
     this.renderer.setAnimationLoop(null);
+    this.timer.dispose();
     this.controls.dispose();
     this.bloomComposer.dispose();
     this.finalComposer.dispose();
@@ -1389,8 +1393,11 @@ export class SolarSystem {
     this.finalComposer.setSize(width, height);
   };
 
-  private animate = (): void => {
-    const delta = this.clock.getDelta();
+  private animate = (time?: number): void => {
+    this.timer.update(time);
+    // First frames include shader compilation and texture uploads (seconds on slow GPUs),
+    // which would make the orbits jump. Clamp to a normal frame budget.
+    const delta = Math.min(this.timer.getDelta(), 0.1);
 
     const motion = this.paused || this.reducedMotion ? 0 : delta * this.speed;
 
