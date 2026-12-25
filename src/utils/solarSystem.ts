@@ -775,8 +775,8 @@ export class SolarSystem {
     if (options.name === 'Earth') {
       return new THREE.MeshStandardMaterial({
         map: this.loadTexture('/textures/earth_day_4096.jpg'),
-        normalMap: this.loadTexture('/textures/earth_normal_2048.jpg'),
-        roughnessMap: this.loadTexture('/textures/earth_specular_2048.jpg'),
+        normalMap: this.loadTexture('/textures/earth_normal_2048.jpg', THREE.NoColorSpace),
+        roughnessMap: this.loadTexture('/textures/earth_specular_2048.jpg', THREE.NoColorSpace),
         roughness: 0.58,
         metalness: 0.02,
       });
@@ -1392,9 +1392,13 @@ export class SolarSystem {
     return group;
   }
 
-  private loadTexture(path: string): THREE.Texture {
+  /**
+   * Load a texture. Colour maps are sRGB; data maps (normal, roughness, bump) must stay
+   * linear or the lighting is computed on gamma-curved values.
+   */
+  private loadTexture(path: string, colorSpace: THREE.ColorSpace = THREE.SRGBColorSpace): THREE.Texture {
     const texture = this.textureLoader.load(path);
-    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.colorSpace = colorSpace;
     texture.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), 8);
     return texture;
   }
