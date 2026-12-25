@@ -113,7 +113,6 @@ const bodies = [SUN, ...PLANETS];
       solarSystem.setPaused(pressed);
     });
     speed?.addEventListener('input', () => solarSystem.setSpeed(Number(speed.value)));
-    document.querySelector('[data-reset]')?.addEventListener('click', () => solarSystem.resetCamera());
     labels?.addEventListener('click', () => {
       const pressed = labels.getAttribute('aria-pressed') !== 'true';
       labels.setAttribute('aria-pressed', String(pressed));
@@ -170,6 +169,11 @@ const bodies = [SUN, ...PLANETS];
     cardClose?.addEventListener('click', closeCard);
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && !card?.hasAttribute('hidden')) closeCard();
+    });
+
+    document.querySelector('[data-reset]')?.addEventListener('click', () => {
+      closeCard();
+      solarSystem.resetCamera();
     });
 
     planetSelect?.addEventListener('change', () => {

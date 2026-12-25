@@ -90,10 +90,12 @@ export class SolarSystem {
   private orbitsVisible = true;
   private selected?: Planet;
   private focus?: {
+    /** Body followed while focusing and after the travel, until the user navigates. */
+    target: Planet | undefined;
     from: THREE.Vector3;
+    /** Camera offset from the target body (world position when there is no target). */
     to: THREE.Vector3;
     targetFrom: THREE.Vector3;
-    targetTo: THREE.Vector3;
     started: number;
     duration: number;
   };
@@ -102,6 +104,7 @@ export class SolarSystem {
   private statsSince = performance.now();
   private realScale = false;
   private comet?: Comet;
+  private controlsChanged = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.1, 1200);
@@ -121,6 +124,15 @@ export class SolarSystem {
     this.controls.dampingFactor = 0.04;
     this.controls.minDistance = 10;
     this.controls.maxDistance = 120;
+
+    // OrbitControls fires 'start' on pointer/wheel interaction. A focus travel started
+    // by our code must survive until the user actually navigates.
+    this.controls.addEventListener('start', () => {
+      this.controlsChanged = true;
+    });
+    this.controls.addEventListener('end', () => {
+      this.controlsChanged = false;
+    });
 
     this.scene.background = new THREE.Color(0x01020a);
 
@@ -249,7 +261,8 @@ export class SolarSystem {
   resetCamera(): void {
     this.stopTour();
     this.selected = undefined;
-    this.setFocus(new THREE.Vector3(-18, 25, 62), new THREE.Vector3(0, 0, 0));
+    this.updateFocusMode();
+    this.setFocus(new THREE.Vector3(-18, 25, 62));
   }
 
   startTour(): void {
@@ -274,6 +287,7 @@ export class SolarSystem {
   /** Clear the current selection (e.g. when the info card is closed). */
   clearSelection(): void {
     this.selected = undefined;
+    if (this.focus?.target) this.focus = undefined;
     this.updateFocusMode();
   }
 
@@ -1402,6 +1416,8 @@ export class SolarSystem {
     this.updateTour();
     this.updateFocus();
     this.controls.update();
+    // Manual orbit/zoom takes over: drop the follow so it does not fight the user.
+    if (this.focus?.target && this.controlsChanged) this.focus = undefined;
 
     // Pass 1: render only the Sun's glow (everything else blacked out) into the bloom buffer.
     this.scene.traverse(this.darkenNonBloomed);
@@ -1485,11 +1501,11 @@ export class SolarSystem {
     planet.mesh.getWorldPosition(world);
     const direction = new THREE.Vector3().subVectors(this.camera.position, world).normalize();
     const fallback = new THREE.Vector3(-0.55, 0.42, 1).normalize();
-    const to = world
-      .clone()
-      .add((direction.lengthSq() ? direction : fallback).multiplyScalar(Math.max(planet.options.radius * 6, 7)));
+    // Never closer than the controls' minimum distance, so the zoom limit does not fight the travel.
+    const distance = Math.max(planet.options.radius * 6, this.controls.minDistance);
+    const to = (direction.lengthSq() ? direction : fallback).multiplyScalar(distance);
 
-    this.setFocus(to, world);
+    this.setFocus(to, planet);
     this.canvas.dispatchEvent(new CustomEvent<PlanetDetail>('select', { detail: this.getPlanetDetail(planet) }));
   }
 
@@ -1508,24 +1524,50 @@ export class SolarSystem {
     this.tour.nextAt = now + 3600;
   }
 
-  private setFocus(to: THREE.Vector3, targetTo: THREE.Vector3): void {
+  private setFocus(offsetOrPosition: THREE.Vector3, target?: Planet): void {
     this.focus = {
+      target,
       from: this.camera.position.clone(),
-      to,
+      to: offsetOrPosition.clone(),
       targetFrom: this.controls.target.clone(),
-      targetTo,
       started: performance.now(),
       duration: this.reducedMotion ? 1 : 850,
     };
   }
 
+  /** Camera travel to the framing, then it keeps following the focused body. */
   private updateFocus(): void {
     if (!this.focus) return;
+    const { target } = this.focus;
     const t = THREE.MathUtils.clamp((performance.now() - this.focus.started) / this.focus.duration, 0, 1);
     const eased = 1 - Math.pow(1 - t, 3);
-    this.camera.position.lerpVectors(this.focus.from, this.focus.to, eased);
-    this.controls.target.lerpVectors(this.focus.targetFrom, this.focus.targetTo, eased);
-    if (t >= 1) this.focus = undefined;
+
+    const goal = new THREE.Vector3();
+    const goalTarget = new THREE.Vector3();
+    if (target) {
+      // Recompute the goal every frame from the body's current position: the travel
+      // ends where the planet IS, not where it was when focused.
+      target.mesh.getWorldPosition(goalTarget);
+      goal.copy(goalTarget).add(this.focus.to);
+    } else {
+      goal.copy(this.focus.to);
+    }
+
+    if (t >= 1) {
+      if (target) {
+        // Travel done: lock onto the body at a fixed offset while it orbits.
+        this.camera.position.copy(goal);
+        this.controls.target.copy(goalTarget);
+      } else {
+        this.camera.position.copy(this.focus.to);
+        this.controls.target.set(0, 0, 0);
+        this.focus = undefined;
+      }
+      return;
+    }
+
+    this.camera.position.lerpVectors(this.focus.from, goal, eased);
+    this.controls.target.lerpVectors(this.focus.targetFrom, goalTarget, eased);
   }
 
   private getPlanetDetail(planet: Planet): PlanetDetail {
